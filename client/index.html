@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora de Notas EPN</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        epn: {
+                            blue: '#0055A4',
+                            red: '#E31B23',
+                            white: '#FFFFFF'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-epn-blue to-epn-red flex items-center justify-center p-4">
+    <div class="bg-epn-white rounded-2xl shadow-2xl p-8 max-w-md w-full border-4 border-epn-blue">
+        <div class="text-center mb-6">
+            <h1 class="text-3xl font-bold text-epn-blue">EPN</h1>
+            <p class="text-sm text-epn-red font-semibold">Escuela Politécnica Nacional</p>
+            <hr class="border-epn-red border-2 mt-2 mx-auto w-24">
+        </div>
+        <h2 class="text-xl font-bold text-center text-epn-blue mb-4">Calculadora de Notas</h2>
+        <p class="text-center text-gray-500 mb-6">Ingresa tus calificaciones bimestrales</p>
+
+        <div id="initial-form" class="space-y-4">
+            <div>
+                <label class="block text-sm font-medium text-epn-blue mb-1">Primer Bimestre</label>
+                <input type="number" id="bim1" min="1" max="20" placeholder="1-20"
+                    class="w-full px-4 py-3 border-2 border-epn-blue rounded-lg focus:border-epn-red focus:outline-none transition">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-epn-blue mb-1">Segundo Bimestre</label>
+                <input type="number" id="bim2" min="1" max="20" placeholder="1-20"
+                    class="w-full px-4 py-3 border-2 border-epn-blue rounded-lg focus:border-epn-red focus:outline-none transition">
+            </div>
+            <button onclick="calculateInitial()"
+                class="w-full bg-epn-blue hover:bg-epn-red text-white font-semibold py-3 rounded-lg transition transform hover:scale-105">
+                Calcular
+            </button>
+        </div>
+
+        <div id="result-initial" class="hidden mt-6 p-4 rounded-lg text-center"></div>
+
+        <div id="recovery-info" class="hidden mt-6 p-4 rounded-lg text-center border-2 bg-yellow-50 border-yellow-500"></div>
+
+        <button onclick="resetCalculator()"
+            class="hidden w-full mt-4 bg-gray-400 hover:bg-epn-blue text-white font-semibold py-2 rounded-lg transition"
+            id="reset-btn">
+            Nuevo Calculo
+        </button>
+    </div>
+
+    <script>
+        let storedBim1 = 0;
+        let storedBim2 = 0;
+
+        async function calculateInitial() {
+            const bim1 = parseFloat(document.getElementById('bim1').value);
+            const bim2 = parseFloat(document.getElementById('bim2').value);
+
+            if (isNaN(bim1) || isNaN(bim2)) {
+                alert('Por favor ingresa ambas calificaciones');
+                return;
+            }
+
+            if (bim1 < 1 || bim1 > 20 || bim2 < 1 || bim2 > 20) {
+                alert('Las calificaciones deben estar entre 1 y 20');
+                return;
+            }
+
+            try {
+                const response = await fetch('http://localhost:3000/api/calculate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ bim1, bim2 })
+                });
+                const data = await response.json();
+                displayInitialResult(data);
+            } catch (error) {
+                alert('Error al conectar con el servidor');
+            }
+        }
+
+        function displayInitialResult(data) {
+            const resultDiv = document.getElementById('result-initial');
+            const recoveryInfo = document.getElementById('recovery-info');
+            
+            resultDiv.classList.remove('hidden');
+            recoveryInfo.classList.add('hidden');
+
+            const statusClasses = {
+                'APPROVED': 'bg-green-100 border-green-500 text-green-800',
+                'RECOVERY': 'bg-yellow-100 border-yellow-500 text-yellow-800',
+                'FAILED': 'bg-red-100 border-red-500 text-red-800'
+            };
+
+            resultDiv.className = `mt-6 p-4 rounded-lg text-center border-2 ${statusClasses[data.status]}`;
+            resultDiv.innerHTML = `
+                <p class="text-lg font-semibold">Total: ${data.total}/40</p>
+                <p class="text-xl font-bold mt-2">${data.message}</p>
+                <p class="text-sm mt-2 opacity-75">Bim1: ${data.bim1} + Bim2: ${data.bim2}</p>
+            `;
+
+            if (data.status === 'RECOVERY') {
+                storedBim1 = data.bim1;
+                storedBim2 = data.bim2;
+                
+                const totalBim = data.bim1 + data.bim2;
+                const minRequired = Math.max(24, 48 - totalBim);
+                
+                recoveryInfo.classList.remove('hidden');
+                recoveryInfo.innerHTML = `
+                    <h3 class="text-lg font-bold text-epn-blue mb-2">Recuperación</h3>
+                    <p class="text-gray-700">Para aprobar necesitas sacar:</p>
+                    <p class="text-3xl font-bold text-epn-red mt-2">${minRequired}/40</p>
+                    <p class="text-sm text-gray-500 mt-2">en el examen de recuperación</p>
+                    <p class="text-xs text-gray-400 mt-4">Condiciones: Examen ≥ 24 y Total ≥ 48</p>
+                `;
+            }
+
+            document.getElementById('reset-btn').classList.remove('hidden');
+        }
+
+        function resetCalculator() {
+            document.getElementById('bim1').value = '';
+            document.getElementById('bim2').value = '';
+            document.getElementById('result-initial').classList.add('hidden');
+            document.getElementById('recovery-info').classList.add('hidden');
+            document.getElementById('reset-btn').classList.add('hidden');
+            storedBim1 = 0;
+            storedBim2 = 0;
+        }
+    </script>
+</body>
+</html>
